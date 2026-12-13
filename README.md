@@ -1,58 +1,68 @@
+# ShelfSpace - Library Management System
 
-# ShelfSpace – Library Lending Service
-
-A Python-based library lending service built as part of the SkillMe Remote SDE Internship.
+ShelfSpace is a simple library management system built using Python and FastAPI.
 
 ## Features
 
-- Book, Copy and Loan data models using dataclasses.
-- In-memory repositories using Python dictionaries.
-- Book checkout with a 14-day due date.
-- Book return and availability management.
-- Custom exceptions for unavailable copies and missing loans.
-- Unit testing using pytest.
+- Add and view books
+- Manage book copies
+- Checkout books
+- Return borrowed books
+- Track loan details
+- Search books by title and author
+- Rank search results based on relevance
+- REST API with error handling
 
-## Project Structure
+## Technologies Used
 
-```text
-ShelfSpace/
-├── models.py
-├── store.py
-├── library_service.py
-├── tests/
-│   └── test_library.py
-└── README.md
-```
+- Python
+- FastAPI
+- Uvicorn
+- Pytest
 
-## Requirements
+## Run the Project
 
-- Python 3.14
-- pytest
-
-## Installation
+Install dependencies:
 
 ```bash
-python -m venv .venv
+python -m pip install fastapi uvicorn httpx pytest
 ```
 
-Activate the environment on Windows:
-
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-Install pytest:
+Start the API:
 
 ```bash
-python -m pip install pytest
+python -m uvicorn main:app --reload
 ```
+
+Open API documentation:
+
+http://127.0.0.1:8000/docs
+
+## API Endpoints
+
+| Method | Endpoint | Description |
+|---|---|---|
+| POST | /checkout | Checkout a book |
+| POST | /return/{loan_id} | Return a book |
+| GET | /books | View all books |
+| GET | /loans/{loan_id} | View loan details |
+| GET | /books/search?q=python | Search books |
+
+## Error Handling
+
+- HTTP 409: No available copy of a book.
+- HTTP 404: Loan not found.
+
+## Search Ranking
+
+- Exact title match: +10
+- Title contains query: +5
+- Author contains query: +3
+
+Search is case-insensitive. Results are sorted by score, and a maximum of 10 results are returned.
 
 ## Run Tests
 
 ```bash
 python -m pytest -v
 ```
-
-## Author
-
-D. Vijay Guru Reddy

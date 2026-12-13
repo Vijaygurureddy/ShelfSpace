@@ -3,6 +3,7 @@ from datetime import date, timedelta
 from uuid import uuid4
 from models import Loan
 
+
 class NoCopyAvailableError(Exception):
     pass
 
@@ -65,3 +66,36 @@ class LibraryService:
         loan.copy.is_available = True
 
         return loan
+
+    def search_books(self, query):
+        query = query.strip().lower()
+
+        if not query:
+            return []
+
+        scored_books = []
+
+        for book in self.book_repository.list():
+            title = book.title.lower()
+            author = book.author.lower()
+            score = 0
+
+            if title == query:
+                score += 10
+            elif query in title:
+                score += 5
+
+            if query in author:
+                score += 3
+
+            if score > 0:
+                scored_books.append((book, score))
+
+        scored_books.sort(
+            key=lambda item: item[1],
+            reverse=True
+        )
+
+        return [
+            book for book, score in scored_books[:10]
+        ]
