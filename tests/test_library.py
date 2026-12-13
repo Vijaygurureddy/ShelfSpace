@@ -1,3 +1,4 @@
+
 import pytest
 from datetime import date, timedelta
 
@@ -71,3 +72,17 @@ def test_return_already_returned_loan(setup_library):
 
     with pytest.raises(LoanNotFoundError):
         service.return_copy(loan.loan_id)
+
+
+def test_return_nonexistent_loan(setup_library):
+    service, copy = setup_library
+
+    with pytest.raises(LoanNotFoundError):
+        service.return_copy("INVALID_ID")
+
+
+def test_checkout_unknown_isbn(setup_library):
+    service, copy = setup_library
+
+    with pytest.raises(NoCopyAvailableError):
+        service.checkout("INVALID_ISBN", "Vijay")
