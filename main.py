@@ -1,9 +1,17 @@
 
+import os
+
 from fastapi import FastAPI, HTTPException
 from pydantic import BaseModel
 
 from models import Book, Copy
-from store import BookRepository, LoanRepository
+from store import (
+    BookRepository,
+    LoanRepository,
+    SqliteBookRepository,
+    SqliteLoanRepository,
+)
+from database import create_connection, initialize_database
 from library_service import (
     LibraryService,
     NoCopyAvailableError,
@@ -11,11 +19,6 @@ from library_service import (
 )
 
 app = FastAPI(title="ShelfSpace Library API")
-
-book_repo = BookRepository()
-loan_repo = LoanRepository()
-
-library_service = LibraryService(book_repo, loan_repo)
 
 
 sample_books = [
@@ -43,12 +46,47 @@ sample_books = [
 ]
 
 
-for title, author, isbn in sample_books:
-    book = Book(title, author, isbn)
-    book_repo.add(book)
+storage_type = os.getenv("SHELFSPACE_STORAGE", "memory").lower()
 
-    copy = Copy("C" + isbn, book)
-    book_repo.add_copy(copy)
+if storage_type == "sqlite":
+    database_path = os.getenv(
+        "SHELFSPACE_DATABASE",
+        "shelfspace.db"
+    )
+
+    initialize_database(database_path)
+    connection = create_connection(database_path)
+
+    book_repo = SqliteBookRepository(connection)
+    loan_repo = SqliteLoanRepository(connection)
+
+    if not book_repo.list():
+        for title, author, isbn in sample_books:
+            book = Book(title, author, isbn)
+            book_repo.add(book)
+            book_repo.add_copy(
+                Copy("C" + isbn, book)
+            )
+
+elif storage_type == "memory":
+    book_repo = BookRepository()
+    loan_repo = LoanRepository()
+
+    for title, author, isbn in sample_books:
+        book = Book(title, author, isbn)
+        book_repo.add(book)
+        book_repo.add_copy(
+            Copy("C" + isbn, book)
+        )
+
+else:
+    raise ValueError(
+        "SHELFSPACE_STORAGE must be 'memory' or 'sqlite'"
+    )
+
+
+library_service = LibraryService(book_repo, loan_repo)
+
 
 class CheckoutRequest(BaseModel):
     isbn: str

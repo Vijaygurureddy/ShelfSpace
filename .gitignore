@@ -2,3 +2,10 @@
 __pycache__/
 .pytest_cache/
 *.py[cod]
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+shelfspace.db
+shelfspace.db-wal
+shelfspace.db-shm

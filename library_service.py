@@ -1,7 +1,9 @@
 
 from datetime import date, timedelta
 from uuid import uuid4
+
 from models import Loan
+from cache import LRUCache
 
 
 class NoCopyAvailableError(Exception):
@@ -16,6 +18,7 @@ class LibraryService:
     def __init__(self, book_repository, loan_repository):
         self.book_repository = book_repository
         self.loan_repository = loan_repository
+        self.search_cache = LRUCache(capacity=50)
 
     def checkout(self, isbn, borrower_name):
         book = self.book_repository.get(isbn)
@@ -25,19 +28,12 @@ class LibraryService:
                 f"No book found with ISBN: {isbn}"
             )
 
-        available_copies = [
-            copy
-            for copy in self.book_repository.get_copies_by_isbn(isbn)
-            if copy.is_available
-        ]
+        selected_copy = self.book_repository.reserve_copy(isbn)
 
-        if not available_copies:
+        if selected_copy is None:
             raise NoCopyAvailableError(
                 f"No available copies for ISBN: {isbn}"
             )
-
-        selected_copy = available_copies[0]
-        selected_copy.is_available = False
 
         loan = Loan(
             loan_id=str(uuid4()),
@@ -46,7 +42,13 @@ class LibraryService:
             due_date=date.today() + timedelta(days=14)
         )
 
-        self.loan_repository.add(loan)
+        try:
+            self.loan_repository.add(loan)
+        except Exception:
+            self.book_repository.release_copy(selected_copy.copy_id)
+            raise
+
+        self.search_cache.clear()
         return loan
 
     def return_copy(self, loan_id):
@@ -63,8 +65,10 @@ class LibraryService:
             )
 
         loan.returned = True
-        loan.copy.is_available = True
+        self.loan_repository.update(loan)
+        self.book_repository.release_copy(loan.copy.copy_id)
 
+        self.search_cache.clear()
         return loan
 
     def search_books(self, query):
@@ -72,6 +76,11 @@ class LibraryService:
 
         if not query:
             return []
+
+        cached_results = self.search_cache.get(query)
+
+        if cached_results is not None:
+            return cached_results
 
         scored_books = []
 
@@ -96,6 +105,9 @@ class LibraryService:
             reverse=True
         )
 
-        return [
+        results = [
             book for book, score in scored_books[:10]
         ]
+
+        self.search_cache.put(query, results)
+        return results
