@@ -1,7 +1,9 @@
 
 import os
+import logging
+import time
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from pydantic import BaseModel
 
 from models import Book, Copy
@@ -19,6 +21,28 @@ from library_service import (
 )
 
 app = FastAPI(title="ShelfSpace Library API")
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("shelfspace")
+
+
+@app.middleware("http")
+async def request_logging_middleware(request: Request, call_next):
+    start_time = time.perf_counter()
+
+    response = await call_next(request)
+
+    duration_ms = (time.perf_counter() - start_time) * 1000
+
+    logger.info(
+        "request_completed method=%s path=%s status_code=%s duration_ms=%.2f",
+        request.method,
+        request.url.path,
+        response.status_code,
+        duration_ms
+    )
+
+    return response
 
 
 sample_books = [
@@ -48,6 +72,8 @@ sample_books = [
 
 storage_type = os.getenv("SHELFSPACE_STORAGE", "memory").lower()
 
+connection = None
+
 if storage_type == "sqlite":
     database_path = os.getenv(
         "SHELFSPACE_DATABASE",
@@ -64,9 +90,7 @@ if storage_type == "sqlite":
         for title, author, isbn in sample_books:
             book = Book(title, author, isbn)
             book_repo.add(book)
-            book_repo.add_copy(
-                Copy("C" + isbn, book)
-            )
+            book_repo.add_copy(Copy("C" + isbn, book))
 
 elif storage_type == "memory":
     book_repo = BookRepository()
@@ -75,9 +99,7 @@ elif storage_type == "memory":
     for title, author, isbn in sample_books:
         book = Book(title, author, isbn)
         book_repo.add(book)
-        book_repo.add_copy(
-            Copy("C" + isbn, book)
-        )
+        book_repo.add_copy(Copy("C" + isbn, book))
 
 else:
     raise ValueError(
@@ -91,6 +113,12 @@ library_service = LibraryService(book_repo, loan_repo)
 class CheckoutRequest(BaseModel):
     isbn: str
     borrower_name: str
+
+
+class ImportBookRequest(BaseModel):
+    title: str
+    author: str
+    isbn: str
 
 
 @app.post("/checkout")
@@ -107,10 +135,7 @@ def checkout_book(request: CheckoutRequest):
             "due_date": str(loan.due_date),
         }
     except NoCopyAvailableError as error:
-        raise HTTPException(
-            status_code=409,
-            detail=str(error)
-        )
+        raise HTTPException(status_code=409, detail=str(error))
 
 
 @app.post("/return/{loan_id}")
@@ -122,10 +147,7 @@ def return_book(loan_id: str):
             "loan_id": loan.loan_id,
         }
     except LoanNotFoundError as error:
-        raise HTTPException(
-            status_code=404,
-            detail=str(error)
-        )
+        raise HTTPException(status_code=404, detail=str(error))
 
 
 @app.get("/books")
@@ -145,10 +167,7 @@ def get_loan(loan_id: str):
     loan = loan_repo.get(loan_id)
 
     if loan is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Loan not found"
-        )
+        raise HTTPException(status_code=404, detail="Loan not found")
 
     return {
         "loan_id": loan.loan_id,
@@ -171,3 +190,59 @@ def search_books(q: str):
         }
         for book in results
     ]
+
+
+@app.post("/books/import")
+def import_books(books: list[ImportBookRequest]):
+    existing_isbns = {
+        book.isbn for book in book_repo.list()
+    }
+
+    seen_isbns = set(existing_isbns)
+
+    added = 0
+    skipped = 0
+
+    for item in books:
+        if item.isbn in seen_isbns:
+            skipped += 1
+            continue
+
+        book = Book(
+            title=item.title,
+            author=item.author,
+            isbn=item.isbn
+        )
+
+        book_repo.add(book)
+        book_repo.add_copy(Copy("C" + item.isbn, book))
+
+        seen_isbns.add(item.isbn)
+        added += 1
+
+    if added:
+        library_service.search_cache.clear()
+
+    return {
+        "message": "Book import completed",
+        "added": added,
+        "skipped_duplicates": skipped
+    }
+
+
+@app.get("/health")
+def health_check():
+    database_connected = True
+
+    if storage_type == "sqlite":
+        try:
+            connection.execute("SELECT 1")
+        except Exception:
+            database_connected = False
+
+    return {
+        "status": "healthy" if database_connected else "unhealthy",
+        "database_connected": database_connected,
+        "storage_type": storage_type,
+        "cache_size": len(library_service.search_cache.cache)
+    }

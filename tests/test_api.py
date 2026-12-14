@@ -1,5 +1,4 @@
 
-import pytest
 from fastapi.testclient import TestClient
 
 from main import app
@@ -45,6 +44,7 @@ def test_unknown_loan():
 
     assert response.status_code == 404
 
+
 def test_search_books():
     response = client.get("/books/search?q=Python")
 
@@ -54,3 +54,20 @@ def test_search_books():
 
     assert len(books) > 1
     assert books[0]["title"] == "Python"
+
+
+def test_bulk_import_600_books():
+    books = [
+        {
+            "title": f"Test Book {i}",
+            "author": "Test Author",
+            "isbn": f"W4-ISBN-{i % 550:04d}"
+        }
+        for i in range(600)
+    ]
+
+    response = client.post("/books/import", json=books)
+
+    assert response.status_code == 200
+    assert response.json()["added"] == 550
+    assert response.json()["skipped_duplicates"] == 50
