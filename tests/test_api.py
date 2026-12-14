@@ -1,4 +1,6 @@
 
+import time
+
 from fastapi.testclient import TestClient
 
 from main import app
@@ -66,8 +68,13 @@ def test_bulk_import_600_books():
         for i in range(600)
     ]
 
+    start_time = time.perf_counter()
+
     response = client.post("/books/import", json=books)
+
+    duration = time.perf_counter() - start_time
 
     assert response.status_code == 200
     assert response.json()["added"] == 550
     assert response.json()["skipped_duplicates"] == 50
+    assert duration < 3.0, f"Import took too long: {duration:.2f} seconds"

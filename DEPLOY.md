@@ -1,5 +1,4 @@
-
-# ShelfSpace - Deployment Guide
+# ShelfSpace – Deployment Guide
 
 ## 1. Requirements
 
@@ -14,99 +13,116 @@ git clone https://github.com/Vijaygurureddy/ShelfSpace.git
 cd ShelfSpace
 ```
 
-## 3. Install Dependencies
+## 3. Set Up the Environment
+
+Create a virtual environment:
 
 ```bash
 python -m venv .venv
 ```
 
-Activate the environment:
+Activate it:
 
-Windows:
+**Windows:**
 ```powershell
 .venv\Scripts\Activate.ps1
 ```
 
-Linux/macOS:
+**Linux/macOS:**
 ```bash
 source .venv/bin/activate
 ```
 
-Install packages:
+Install dependencies:
 
 ```bash
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ## 4. Environment Variables
 
 | Variable | Description | Default |
 |---|---|---|
-| SHELFSPACE_STORAGE | Storage backend: memory or sqlite | memory |
-| SHELFSPACE_DATABASE | SQLite database file path | shelfspace.db |
+| `SHELFSPACE_STORAGE` | Storage backend: `memory` or `sqlite` | `memory` |
+| `SHELFSPACE_DATABASE` | SQLite database file path | `shelfspace.db` |
 
 For SQLite storage:
 
-Windows:
+**Windows:**
 ```powershell
 $env:SHELFSPACE_STORAGE="sqlite"
 $env:SHELFSPACE_DATABASE="shelfspace.db"
 ```
 
-Linux/macOS:
+**Linux/macOS:**
 ```bash
 export SHELFSPACE_STORAGE=sqlite
 export SHELFSPACE_DATABASE=shelfspace.db
 ```
 
-## 5. Database Initialization
+## 5. Database Initialization and Migrations
 
-When SQLite storage is selected, the application initializes the database schema automatically on startup using `initialize_database()`.
+When SQLite storage is selected, ShelfSpace automatically initializes the database schema during application startup using `initialize_database()`.
 
-For future schema changes, update the database initialization logic before deploying.
+The current project does not use a separate database migration framework or migration command.
 
-## 6. Run the Application
+For future schema changes:
+1. Update the database initialization logic.
+2. Test the changes against the existing database.
+3. Back up production database files before applying schema changes.
+4. Deploy the updated application.
+
+## 6. Start the Application
+
+**Production mode:**
 
 ```bash
 python -m uvicorn main:app --host 0.0.0.0 --port 8000
 ```
 
-For local development:
+**Local development mode:**
 
 ```bash
 python -m uvicorn main:app --reload
 ```
 
-## 7. Run Tests
+## 7. Run the Test Suite
+
+Run all unit, API, and integration tests:
 
 ```bash
 python -m pytest -v
 ```
 
-GitHub Actions automatically runs the test suite on pushes and pull requests to the main branch.
+GitHub Actions automatically installs dependencies and runs the test suite on pushes and pull requests to the `main` branch.
 
 ## 8. Health Check
 
-Visit:
+Open:
 
 ```text
-/health
+http://127.0.0.1:8000/health
 ```
 
-The endpoint reports application health, storage type, database connectivity status, and search cache size.
+The health endpoint reports:
+- Application health status
+- Database connectivity status
+- Active storage type
+- Search cache size
 
 ## 9. API Documentation
 
 Swagger UI:
 
 ```text
-/docs
+http://127.0.0.1:8000/docs
 ```
 
 ## 10. Production Notes
 
-- Configure SQLite storage or another production-ready persistent backend.
+- Configure SQLite storage when persistent storage is required.
 - Set environment variables before starting the application.
 - Use a production ASGI server configuration.
 - Keep database files and secrets out of version control.
 - Monitor application logs and health status.
+- Back up persistent database files regularly.
